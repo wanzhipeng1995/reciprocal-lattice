@@ -1,0 +1,541 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>正格子与倒格子</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* 布局:页头 + 预设;左右两块画布(正空间 | 倒空间);读数条;控制卡片(晶格 / 平面波 / 分步构造);名词解释;原理。 */
+:root{
+  --bg:#F1F1F5; --surface:#FFFFFF; --surface-2:#F5F5F9; --ink:#191A24; --muted:#5E6072; --line:#D8D9E3;
+  --accent:#4C3FB8; --accent-ink:#FFFFFF; --accent-soft:#E7E4FA;
+  --a1:#D9480F; --a2:#2B8A3E; --b1:#E8590C; --b2:#37B24D; --atom:#3B3D52; --rp:#4C3FB8; --kv:#C2255C;
+  --cell:rgba(76,63,184,.10); --bz1:rgba(76,63,184,.20); --bz2:rgba(232,89,12,.14); --bz3:rgba(43,138,62,.14);
+  --grid:rgba(25,26,36,.08); --tick:rgba(25,26,36,.45); --pill:rgba(255,255,255,.93); --canvas:#FBFBFD;
+  --f-ui:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --f-num:ui-monospace,"SF Mono","Cascadia Mono",Consolas,"Roboto Mono",Menlo,monospace;
+  --r:10px;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#0E0E14; --surface:#16161F; --surface-2:#1C1C27; --ink:#E6E6F0; --muted:#9A9CB2; --line:#2B2C3A;
+  --accent:#A89BFF; --accent-ink:#0E0E14; --accent-soft:#25213F;
+  --a1:#FF8A4C; --a2:#69DB7C; --b1:#FFA94D; --b2:#8CE99A; --atom:#C9CBE0; --rp:#A89BFF; --kv:#F783AC;
+  --cell:rgba(168,155,255,.12); --bz1:rgba(168,155,255,.24); --bz2:rgba(255,169,77,.16); --bz3:rgba(105,219,124,.15);
+  --grid:rgba(230,230,240,.07); --tick:rgba(230,230,240,.45); --pill:rgba(22,22,31,.93); --canvas:#12121A;
+  color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --bg:#0E0E14; --surface:#16161F; --surface-2:#1C1C27; --ink:#E6E6F0; --muted:#9A9CB2; --line:#2B2C3A;
+  --accent:#A89BFF; --accent-ink:#0E0E14; --accent-soft:#25213F;
+  --a1:#FF8A4C; --a2:#69DB7C; --b1:#FFA94D; --b2:#8CE99A; --atom:#C9CBE0; --rp:#A89BFF; --kv:#F783AC;
+  --cell:rgba(168,155,255,.12); --bz1:rgba(168,155,255,.24); --bz2:rgba(255,169,77,.16); --bz3:rgba(105,219,124,.15);
+  --grid:rgba(230,230,240,.07); --tick:rgba(230,230,240,.45); --pill:rgba(22,22,31,.93); --canvas:#12121A;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{background:var(--bg);color:var(--ink);margin:0}
+body{font-family:var(--f-ui);font-size:15px;line-height:1.6}
+.wrap{max-width:1320px;margin:0 auto;padding-block:20px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:16px}
+header{display:flex;flex-direction:column;gap:10px}
+.eyebrow{font-size:12px;letter-spacing:.14em;color:var(--muted);margin:0 0 4px}
+h1{font-size:clamp(24px,3.2vw,34px);line-height:1.15;margin:0;font-weight:750}
+.lede{margin:6px 0 0;color:var(--muted);max-width:82ch}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;flex-wrap:wrap}
+.seg button{font:inherit;font-size:13.5px;border:0;background:var(--surface);color:var(--ink);padding:6px 12px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+button:focus-visible,input:focus-visible,summary:focus-visible,canvas:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;min-width:0;display:flex;flex-direction:column}
+.panel-head{display:flex;justify-content:space-between;align-items:baseline;gap:6px 12px;padding:10px 14px 8px;flex-wrap:wrap}
+.panel-head b{font-size:14px;font-weight:650}
+.panel-head span{font-size:12px;color:var(--muted)}
+.cv{position:relative;width:100%;aspect-ratio:1.12/1;background:var(--canvas)}
+.cv canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.legend{display:flex;flex-wrap:wrap;gap:4px 12px;padding:6px 14px 10px;font-size:12.5px;color:var(--muted)}
+.legend i{display:inline-block;width:16px;height:0;border-top:2.5px solid;vertical-align:middle;margin-right:5px}
+.legend b.sq{display:inline-block;width:12px;height:10px;border-radius:2px;vertical-align:middle;margin-right:5px}
+.readout{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.cell{padding:10px 14px 11px;border-right:1px solid var(--line);min-width:0}
+.cell:last-child{border-right:0}
+.cell .k{font-size:12px;color:var(--muted)}
+.cell .v{font-family:var(--f-num);font-size:clamp(14px,1.4vw,17px);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cell .s{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.controls{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) minmax(0,1.2fr);gap:16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px 16px;min-width:0;display:flex;flex-direction:column;gap:10px}
+.card h2{font-size:13px;margin:0;color:var(--muted);font-weight:600;letter-spacing:.06em}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.btn{font:inherit;font-size:14px;border-radius:8px;padding:7px 12px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);cursor:pointer}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn:disabled{opacity:.45;cursor:default}
+.chk{display:flex;gap:8px;align-items:flex-start;font-size:13.5px;cursor:pointer}
+.chk input{accent-color:var(--accent);width:16px;height:16px;margin-top:3px;flex:none}
+.chk small{display:block;color:var(--muted);font-size:12px}
+.field{display:grid;grid-template-columns:1fr auto;gap:2px 8px;align-items:center}
+.field label{font-size:13.5px}
+.field output{font-family:var(--f-num);font-size:13px;font-weight:600}
+.field input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--accent);margin:0}
+.note{font-size:12.5px;color:var(--muted)}
+.say{font-size:14px;background:var(--accent-soft);border-radius:8px;padding:10px 12px}
+.say b{color:var(--accent)}
+.stepbox{font-size:14px;border:1px solid var(--accent);border-radius:8px;padding:10px 12px;background:var(--surface-2);min-height:5.5em}
+.stepbox .n{font-size:12px;color:var(--accent);font-weight:700;letter-spacing:.06em}
+.eqs{font-family:"Times New Roman",Times,serif;font-size:16px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;overflow-x:auto;white-space:nowrap}
+.term{border-bottom:1.5px dotted var(--accent);cursor:help;color:inherit}
+.tip{position:fixed;z-index:50;max-width:min(340px,calc(100vw - 24px));background:var(--surface);color:var(--ink);border:1px solid var(--accent);border-radius:8px;padding:9px 11px;font-size:13.5px;line-height:1.55;box-shadow:0 6px 24px rgba(0,0,0,.18)}
+.tip b{color:var(--accent)}
+.gloss{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.gloss div{border:1px solid var(--line);border-radius:8px;padding:9px 12px;background:var(--surface-2);font-size:13.5px}
+.gloss div b{display:block;color:var(--accent);margin-bottom:2px}
+details.theory{background:var(--surface);border:1px solid var(--line);border-radius:var(--r)}
+details.theory>summary{cursor:pointer;padding:14px 16px;font-weight:650;list-style:none;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+details.theory>summary::-webkit-details-marker{display:none}
+details.theory>summary::before{content:"";width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(-45deg);transition:transform .15s}
+details.theory[open]>summary::before{transform:rotate(45deg)}
+details.theory>summary span{font-weight:400;color:var(--muted);font-size:13px}
+.tb{padding:0 16px 20px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 32px}
+.tb h3{font-size:15px;margin:0 0 6px}
+.tb p{margin:0 0 8px}
+.eq{font-family:"Times New Roman",Times,serif;font-size:17px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:6px 0 10px;overflow-x:auto;white-space:nowrap}
+@media (max-width:1000px){.controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr)} .controls>.card:last-child{grid-column:1/-1} .readout{grid-template-columns:repeat(2,minmax(0,1fr))} .cell:nth-child(2n){border-right:0} .cell:nth-child(-n+2){border-bottom:1px solid var(--line)}}
+@media (max-width:720px){.pair,.controls,.tb{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header>
+    <div>
+      <p class="eyebrow">固体物理 · 黄昆 §1-4 倒格子 · 交互演示</p>
+      <h1>正格子 ⇄ 倒格子:一张晶格的两种“看法”</h1>
+      <p class="lede">左边是我们熟悉的<span class="term" data-t="正格子">正格子</span>(原子真实排列的位置),右边是它的<span class="term" data-t="倒格子">倒格子</span>。拖动左边的基矢箭头改变晶格,右边会同时变化:正格子拉长,倒格子就压扁;正格子转动,倒格子跟着转。再拖动右边洋红色的<span class="term" data-t="波矢">波矢 k</span>,左边会画出对应的<span class="term" data-t="平面波">平面波</span>——你会发现:只有 k 正好落在倒格点上时,所有原子才“步调一致”。这就是倒格子的物理意义。</p>
+    </div>
+    <div class="btns" id="pre">
+      <span class="note" style="align-self:center">晶格类型:</span>
+      <button class="btn" data-p="sq">正方</button>
+      <button class="btn" data-p="rect">长方</button>
+      <button class="btn" data-p="hex">六角</button>
+      <button class="btn" data-p="crect">中心长方(菱形)</button>
+      <button class="btn" data-p="obl">斜方(一般)</button>
+    </div>
+  </header>
+
+  <section class="pair">
+    <div class="panel">
+      <div class="panel-head"><b>正空间(真实空间):原子在哪里</b><span>拖动 a₁、a₂ 箭头的尖端改变晶格 · 单位 Å</span></div>
+      <div class="cv"><canvas id="cvR" tabindex="0" aria-label="正空间晶格,可拖动基矢"></canvas></div>
+      <div class="legend"><span><i style="border-color:var(--a1)"></i>a₁</span><span><i style="border-color:var(--a2)"></i>a₂</span><span><b class="sq" style="background:var(--cell);border:1px solid var(--accent)"></b>原胞</span><span id="lgWave">彩色条纹:k 对应的平面波(亮 = 波峰)· 原子颜色 = 该处的相位</span></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><b>倒空间(波矢空间):哪些波与晶格“合拍”</b><span>拖动洋红色的 k · 点一个倒格点可选中它 · 单位 Å⁻¹</span></div>
+      <div class="cv"><canvas id="cvK" tabindex="0" aria-label="倒空间,可拖动波矢 k"></canvas></div>
+      <div class="legend"><span><i style="border-color:var(--b1)"></i>b₁</span><span><i style="border-color:var(--b2)"></i>b₂</span><span><i style="border-color:var(--kv)"></i>波矢 k</span><span><b class="sq" style="background:var(--bz1)"></b>第一布里渊区</span><span id="lgBz2"><b class="sq" style="background:var(--bz2)"></b>第二区</span><span id="lgBz3"><b class="sq" style="background:var(--bz3)"></b>第三区</span></div>
+    </div>
+  </section>
+
+  <section class="readout">
+    <div class="cell"><div class="k">正格子</div><div class="v" id="rA">—</div><div class="s" id="rAs">—</div></div>
+    <div class="cell"><div class="k">倒格子</div><div class="v" id="rB">—</div><div class="s" id="rBs">—</div></div>
+    <div class="cell"><div class="k">aᵢ · bⱼ(检验定义)</div><div class="v" id="rD">—</div><div class="s" id="rDs">对角 = 2π,非对角 = 0</div></div>
+    <div class="cell"><div class="k">当前波矢 k</div><div class="v" id="rK">—</div><div class="s" id="rKs">—</div></div>
+  </section>
+
+  <section class="controls">
+    <div class="card">
+      <h2>看什么</h2>
+      <label class="chk"><input type="checkbox" id="cWave" checked><span>在正空间画出 k 的平面波<small>条纹的亮带是波峰;波峰线垂直于 k</small></span></label>
+      <label class="chk"><input type="checkbox" id="cPlanes" checked><span>k 为倒格矢时,画出对应的晶面族<small>你会看到:波峰线正好就是一族晶面</small></span></label>
+      <label class="chk"><input type="checkbox" id="cBZ" checked><span>显示布里渊区(1–3 区)<small>第一布里渊区 = 倒格子的维格纳–塞茨原胞</small></span></label>
+      <label class="chk"><input type="checkbox" id="cWS"><span>正空间也画维格纳–塞茨原胞<small>离某格点比离其它格点都近的区域</small></span></label>
+      <label class="chk"><input type="checkbox" id="cSnap" checked><span>k 靠近倒格点时自动吸附</span></label>
+    </div>
+    <div class="card">
+      <h2>此刻发生了什么</h2>
+      <div class="say" id="say"></div>
+      <div class="eqs" id="eqk"></div>
+      <div class="btns"><button class="btn" id="kG">把 k 放到 (1,0)</button><button class="btn" id="kG2">放到 (1,1)</button><button class="btn" id="kHalf">放到 b₁/2(区边界)</button><button class="btn" id="kRand">放到一般位置</button></div>
+    </div>
+    <div class="card">
+      <h2>分步构造:倒格子是怎么造出来的</h2>
+      <div class="stepbox" id="stepBox"></div>
+      <div class="btns"><button class="btn primary" id="sStart">开始演示</button><button class="btn" id="sPrev" disabled>上一步</button><button class="btn" id="sNext" disabled>下一步</button><button class="btn" id="sExit" disabled>退出演示</button></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>名词解释(物理意义,不讲数学推导;正文里带虚线下划线的词也可以点开看)</h2>
+    <div class="gloss" id="gloss"></div>
+  </section>
+
+  <details class="theory">
+    <summary>原理与公式 <span>定义 · 为什么有 2π · 倒格矢 ⊥ 晶面 · 面间距 · 衍射 · 布里渊区</span></summary>
+    <div class="tb">
+      <section>
+        <h3>1. 定义(黄昆 式 1-5、1-6)</h3>
+        <div class="eq"><b>b</b><sub>1</sub> = 2π (<b>a</b><sub>2</sub>×<b>a</b><sub>3</sub>)/Ω ,… ;&nbsp; <b>a</b><sub>i</sub>·<b>b</b><sub>j</sub> = 2πδ<sub>ij</sub></div>
+        <p>二维时把 a₃ 取成垂直纸面的单位矢量即可。读法:b₁ 垂直于 a₂(点乘为 0),且 b₁ 在 a₁ 方向上“配对”出 2π。所以只要记住一句话:<b>b₁ 与 a₂ 垂直,b₂ 与 a₁ 垂直,长度让 aᵢ·bᵢ = 2π</b>。</p>
+      </section>
+      <section>
+        <h3>2. 长度为什么是“倒数”</h3>
+        <p>设 d₁ 是平行于 a₂ 的原子列之间的距离(就是 a₁ 在 b₁ 方向上的投影),由 a₁·b₁ = 2π 得:</p>
+        <div class="eq">|<b>b</b><sub>1</sub>| = 2π / d<sub>1</sub></div>
+        <p>正空间里原子列越密(d 越小),倒空间里的点就越稀(|b| 越大)。面积也一样:倒格子原胞面积 = (2π)²/正格子原胞面积。</p>
+      </section>
+      <section>
+        <h3>3. 倒格子的物理意义:与晶格“合拍”的平面波</h3>
+        <p>平面波 e<sup>i<b>k</b>·<b>r</b></sup> 在每个格点 R 处的相位是 k·R。如果 k 恰好是倒格矢 G,那么对所有格点 G·R = 2π×整数,所有格点处的波值完全相同——这个波和晶格具有同样的周期性。黄昆 式(1-12)说的就是:任何具有晶格周期性的函数(比如晶体中的势能 V(r))都能写成这些“合拍平面波”的叠加,所以倒格子是描写晶体中一切周期性的“字母表”。</p>
+      </section>
+      <section>
+        <h3>4. 倒格矢垂直于晶面,长度给出面间距(式 1-15 ~ 1-17)</h3>
+        <div class="eq">G<sub>h</sub>·<b>r</b> = 2πn(一族平行晶面) ;&nbsp; d = 2π / |G<sub>h</sub>|</div>
+        <p>平面波的波峰线(G·r = 2πn)正是一族平行的原子面(二维里是原子列),所以 G 的方向就是这族晶面的法线方向,|G| 越大,晶面越密。指数小的晶面,面间距大、原子排得密,是常见的晶面。</p>
+      </section>
+      <section>
+        <h3>5. 实验上“看见”倒格子:衍射</h3>
+        <p>X 射线或电子打到晶体上,只有当入射波矢与出射波矢之差恰好等于某个倒格矢 G 时,各原子散射的波才会同相叠加形成亮斑(劳厄条件 k′ − k = G)。所以衍射照片上的斑点排列,本质上就是倒格子的一张“照片”。</p>
+      </section>
+      <section>
+        <h3>6. 布里渊区</h3>
+        <p>在倒格子中,从原点到每个倒格点连线,作这些连线的垂直平分线,围出的、包含原点的最小区域就是<b>第一布里渊区</b>。穿过一条平分线进入第二布里渊区,依此类推。区的边界上恰好满足布拉格反射条件,电子在这里会产生<b>能隙</b>(第 4 章近自由电子近似),这是后面能带论的核心舞台。</p>
+      </section>
+    </div>
+  </details>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const TAU = Math.PI * 2;
+
+/* ---------------- 名词解释 ---------------- */
+const GL = {
+  '正格子': '晶体中原子(或原子团)周期性排列的点阵,也叫<b>布拉维格子</b>。每个格点周围的环境完全相同,用 R = l₁a₁ + l₂a₂ 就能走到任何一个格点。',
+  '格点': '晶格中的一个“点”,代表一个原子或一组原子(基元)所在的位置。',
+  '基矢': '能“走遍”整个晶格的两个(三维是三个)最短的平移矢量 a₁、a₂。任何格点都是从原点出发走整数步 a₁ 和整数步 a₂ 得到的。',
+  '原胞': '以基矢为边的平行四边形(三维是平行六面体),是能铺满整个晶体的最小重复单元,每个原胞只含一个格点。',
+  '维格纳–塞茨原胞': '另一种选原胞的办法:把某个格点与所有邻近格点连线,作连线的垂直平分线,围出的最小区域。它离这个格点比离任何其它格点都近,形状保持晶格的全部对称性。',
+  '倒格子': '由 b₁、b₂ 生成的另一套点阵,住在“波矢空间”里。物理意义:倒格点对应所有与晶格周期“合拍”的平面波——用这些平面波可以拼出晶体里任何具有周期性的量(如势能、电子云密度)。',
+  '倒格矢': '从原点指向某个倒格点的矢量 G = h₁b₁ + h₂b₂(h 为整数)。它垂直于一族晶面,长度 2π/d 给出这族晶面的间距 d。',
+  '波矢': '描述一个波的矢量 k:方向是波前进的方向,长度 |k| = 2π/λ(λ 为波长)。|k| 越大,波长越短、条纹越密。单位是“长度的倒数”(Å⁻¹),所以它和倒格子住在同一个空间里。',
+  '平面波': '波峰排成一条条平行直线(三维是平行平面)的波,写作 e^{ik·r}。它在每一点的“相位” k·r 决定这里是波峰还是波谷。',
+  '相位': '描述波在某处“走到了一个周期的哪一步”,取值 0–2π:0 是波峰,π 是波谷,2π 又回到波峰。两点相位差是 2π 的整数倍,它们的振动状态就完全相同。',
+  '晶面': '晶格中的原子可以看成排列在一族族平行的平面上(二维中是平行的原子列),每一族叫一个晶面族,用密勒指数(h₁h₂h₃)标记。',
+  '面间距': '同一族晶面中相邻两个面之间的距离 d。指数越小的晶面,面间距越大,面上原子越密。',
+  '布里渊区': '倒空间中围绕原点的维格纳–塞茨原胞叫第一布里渊区。它的边界恰好是电子或晶格波发生布拉格反射的地方,能隙就出现在这里。',
+  '2π': '为什么定义里有 2π?因为波转一圈的相位是 2π。定义 aᵢ·bᵢ = 2π,就保证了“倒格矢的平面波走过一个晶格周期,相位正好转一整圈”,在每个格点处都回到同样的状态。',
+  'Å': '埃,长度单位,1 Å = 10⁻¹⁰ m,大约是原子间距的量级。倒空间用 Å⁻¹(每埃)。',
+  '劳厄条件': '衍射出现亮斑的条件:出射波矢 − 入射波矢 = 某个倒格矢。所以衍射斑点就是倒格子的“照片”。'
+};
+$('gloss').innerHTML = Object.entries(GL).map(([k, v]) => `<div><b>${k}</b>${v}</div>`).join('');
+const tip = document.createElement('div'); tip.className = 'tip'; tip.hidden = true; document.body.appendChild(tip);
+let tipFor = null;
+function showTip(el) { const t = el.dataset.t; tip.innerHTML = `<b>${t}</b><br>${GL[t] || ''}`; tip.hidden = false; const r = el.getBoundingClientRect(); const tw = tip.offsetWidth, th = tip.offsetHeight; let x = Math.min(window.innerWidth - tw - 12, Math.max(12, r.left)); let y = r.bottom + 6; if (y + th > window.innerHeight - 8) y = r.top - th - 6; tip.style.left = x + 'px'; tip.style.top = y + 'px'; tipFor = el; }
+document.addEventListener('mouseover', e => { const el = e.target.closest('.term'); if (el) showTip(el); });
+document.addEventListener('mouseout', e => { const el = e.target.closest('.term'); if (el && tipFor === el) { tip.hidden = true; tipFor = null; } });
+document.addEventListener('click', e => { const el = e.target.closest('.term'); if (el) { if (tipFor === el && !tip.hidden) { tip.hidden = true; tipFor = null; } else showTip(el); } else if (!e.target.closest('.tip')) { tip.hidden = true; tipFor = null; } });
+
+/* ---------------- 状态 ---------------- */
+const PRE = {
+  sq: [[3, 0], [0, 3]], rect: [[4, 0], [0, 2.5]], hex: [[3, 0], [-1.5, 2.598]],
+  crect: [[2.4, 1.5], [-2.4, 1.5]], obl: [[3.2, 0], [1.1, 2.6]]
+};
+const S = { a1: [3, 0], a2: [0, 3], k: [0, 0], snapHK: [1, 0], wave: true, planes: true, bz: true, ws: false, snap: true, step: 0, stepT: 0, scR: 40, scK: 40 };
+let B = { b1: [0, 0], b2: [0, 0] };
+const dot = (u, v) => u[0] * v[0] + u[1] * v[1], cross = (u, v) => u[0] * v[1] - u[1] * v[0], len = u => Math.hypot(u[0], u[1]);
+const gcd = (a, b) => b ? gcd(b, a % b) : a;
+const add = (u, v) => [u[0] + v[0], u[1] + v[1]], mul = (u, s) => [u[0] * s, u[1] * s];
+function recip() { const A = cross(S.a1, S.a2); B.b1 = [TAU * S.a2[1] / A, -TAU * S.a2[0] / A]; B.b2 = [-TAU * S.a1[1] / A, TAU * S.a1[0] / A]; B.area = A; }
+// 验证:a1·b1 = 2π a2·b1 = 0 —— 上面是 2D 中 b = 2π A^{-T} 的显式形式
+const G = (h, k) => add(mul(B.b1, h), mul(B.b2, k));
+const R = (l, m) => add(mul(S.a1, l), mul(S.a2, m));
+function kCoord(k) { return [dot(k, S.a1) / TAU, dot(k, S.a2) / TAU]; } // k = κ₁b₁ + κ₂b₂
+function fitScales() {
+  const cr = cvs.cvR, ck = cvs.cvK; if (!cr.w) return;
+  const m = Math.max(len(S.a1), len(S.a2), Math.abs(B.area) / Math.max(len(S.a1), len(S.a2)));
+  S.scR = Math.min(cr.w, cr.h) / (2 * 2.7 * m);
+  const mb = Math.max(len(B.b1), len(B.b2));
+  S.scK = Math.min(ck.w, ck.h) / (2 * 2.5 * mb);
+}
+function setLattice(a1, a2) { S.a1 = a1.slice(); S.a2 = a2.slice(); recip(); fitScales(); S.k = G(...S.snapHK); bzDirty = true; sync(); }
+
+/* ---------------- 画布 ---------------- */
+let C = {};
+const VARS = ['bg','surface','surface-2','ink','muted','line','accent','a1','a2','b1','b2','atom','rp','kv','cell','bz1','bz2','bz3','grid','tick','pill','canvas','f-ui','f-num'];
+function readColors() { const cs = getComputedStyle(document.documentElement); VARS.forEach(v => C[v] = cs.getPropertyValue('--' + v).trim()); }
+const cvs = {}; let dpr = 1;
+function setup(id) { const c = $(id); cvs[id] = { c, g: c.getContext('2d'), w: 0, h: 0 }; new ResizeObserver(() => { const r = c.getBoundingClientRect(); dpr = Math.min(devicePixelRatio || 1, 2); Object.assign(cvs[id], { w: r.width, h: r.height }); c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr); fitScales(); bzDirty = true; }).observe(c.parentElement); }
+['cvR', 'cvK'].forEach(setup);
+function begin(id) { const o = cvs[id]; o.g.setTransform(dpr, 0, 0, dpr, 0, 0); o.g.clearRect(0, 0, o.w, o.h); return o; }
+function arrow(g, x1, y1, x2, y2, col, lw = 2.6) {
+  const L = Math.hypot(x2 - x1, y2 - y1); if (L < 3) return;
+  const a = Math.atan2(y2 - y1, x2 - x1), hs = Math.min(12, L * .45);
+  g.strokeStyle = col; g.fillStyle = col; g.lineWidth = lw; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2 - Math.cos(a) * hs * .8, y2 - Math.sin(a) * hs * .8); g.stroke();
+  g.beginPath(); g.moveTo(x2, y2); g.lineTo(x2 - Math.cos(a - .42) * hs, y2 - Math.sin(a - .42) * hs); g.lineTo(x2 - Math.cos(a + .42) * hs, y2 - Math.sin(a + .42) * hs); g.closePath(); g.fill(); g.lineCap = 'butt';
+}
+function label(g, txt, x, y, col, size = 14) { g.font = `700 ${size}px "Times New Roman",serif`; const tw = g.measureText(txt).width; g.fillStyle = C.pill; g.fillRect(x - tw / 2 - 3, y - size / 2 - 2, tw + 6, size + 4); g.fillStyle = col; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, x, y); }
+function pill(g, txt, x, y, col) { g.font = `600 12.5px ${C['f-ui']}`; const tw = g.measureText(txt).width + 12; g.fillStyle = C.pill; g.beginPath(); g.roundRect ? g.roundRect(x - tw / 2, y - 11, tw, 22, 5) : g.rect(x - tw / 2, y - 11, tw, 22); g.fill(); g.strokeStyle = col; g.lineWidth = 1; g.stroke(); g.fillStyle = col; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, x, y + .5); }
+// 维格纳–塞茨多边形(半平面裁剪)
+function wsPoly(v1, v2) {
+  let P = []; const big = 50 * Math.max(len(v1), len(v2)); P = [[-big, -big], [big, -big], [big, big], [-big, big]];
+  for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) {
+    if (!i && !j) continue; const g = add(mul(v1, i), mul(v2, j)), c = dot(g, g) / 2, out = [];
+    for (let n = 0; n < P.length; n++) {
+      const p = P[n], q = P[(n + 1) % P.length], fp = dot(p, g) - c, fq = dot(q, g) - c;
+      if (fp <= 0) out.push(p);
+      if ((fp < 0) !== (fq < 0) && fp !== fq) { const t = fp / (fp - fq); out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
+    }
+    P = out;
+  }
+  return P;
+}
+// 布里渊区着色(缓存)
+let bzDirty = true; const bzOff = document.createElement('canvas'); const bzg = bzOff.getContext('2d');
+function buildBZ() {
+  const o = cvs.cvK; if (!o.w) return;
+  const step = 3, gw = Math.ceil(o.w / step), gh = Math.ceil(o.h / step);
+  bzOff.width = gw; bzOff.height = gh;
+  const img = bzg.createImageData(gw, gh), d = img.data, cx = o.w / 2, cy = o.h / 2, sc = S.scK;
+  const Gs = []; for (let i = -5; i <= 5; i++) for (let j = -5; j <= 5; j++) if (i || j) { const g = G(i, j); Gs.push([g[0], g[1], dot(g, g) / 2]); }
+  const col = [C.bz1, C.bz2, C.bz3].map(parseRGBA);
+  for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
+    const kx = ((x + .5) * step - cx) / sc, ky = -((y + .5) * step - cy) / sc;
+    let n = 0; for (const g of Gs) if (kx * g[0] + ky * g[1] > g[2]) { n++; if (n > 2) break; }
+    const c = col[n]; if (!c) continue; const p = (y * gw + x) * 4;
+    d[p] = c[0]; d[p + 1] = c[1]; d[p + 2] = c[2]; d[p + 3] = c[3] * 255;
+  }
+  bzg.putImageData(img, 0, 0); bzDirty = false;
+}
+function parseRGBA(s) { const m = s.match(/rgba?\(([^)]+)\)/); if (!m) return null; const p = m[1].split(',').map(Number); return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]; }
+
+/* ---------------- 分步构造 ---------------- */
+const STEPS = [
+  ['第 1 步 · 从正格子出发', '左边的晶格由两个基矢 <b>a₁</b>(橙)和 <b>a₂</b>(绿)生成:从任一格点出发,走整数步 a₁、整数步 a₂ 就能到达所有格点。'],
+  ['第 2 步 · b₁ 的方向:垂直于 a₂', '规定 <b>b₁ · a₂ = 0</b>,也就是 b₁ 与 a₂ 垂直。左边画出了一列列平行于 a₂ 的原子列,b₁ 就指向“垂直穿过这些原子列”的方向。'],
+  ['第 3 步 · b₁ 的长度:a₁·b₁ = 2π', '相邻两列原子(平行于 a₂)的间距是 d₁。要让 a₁·b₁ = 2π,b₁ 的长度就得是 <b>2π/d₁</b>——原子列越密,b₁ 越长。这就是“倒”字的来历。'],
+  ['第 4 步 · 同理得到 b₂', 'b₂ 垂直于 a₁,长度 2π/d₂,其中 d₂ 是平行于 a₁ 的原子列的间距。现在 a₁·b₁ = a₂·b₂ = 2π,a₁·b₂ = a₂·b₁ = 0。'],
+  ['第 5 步 · 用 b₁、b₂ 铺满平面', '和正格子一样,从原点走整数步 b₁、b₂,得到的所有点就是<b>倒格子</b>。每个倒格点 G 都代表一个与晶格“合拍”的平面波。'],
+  ['第 6 步 · 面积互为倒数', '倒格子原胞面积 = (2π)² ÷ 正格子原胞面积。正格子原胞越大(原子越稀),倒格子原胞越小。'],
+  ['第 7 步 · 第一布里渊区', '在倒空间,作原点到各邻近倒格点连线的垂直平分线,围出的包含原点的区域就是<b>第一布里渊区</b>(倒格子的维格纳–塞茨原胞)。后面学能带论时,电子的状态都在这里讨论。']
+];
+function stepUI() {
+  const on = S.step > 0;
+  $('sStart').disabled = on; $('sPrev').disabled = !on || S.step <= 1; $('sNext').disabled = !on || S.step >= STEPS.length; $('sExit').disabled = !on;
+  $('stepBox').innerHTML = on ? `<div class="n">${STEPS[S.step - 1][0]}</div>${STEPS[S.step - 1][1]}` : '点“开始演示”,一步一步看倒格子是怎样由正格子构造出来的。演示中可以随时拖动左边的基矢,右边会实时更新。';
+}
+$('sStart').onclick = () => { S.step = 1; S.stepT = 0; stepUI(); };
+$('sNext').onclick = () => { if (S.step < STEPS.length) { S.step++; S.stepT = 0; stepUI(); } };
+$('sPrev').onclick = () => { if (S.step > 1) { S.step--; S.stepT = 0; stepUI(); } };
+$('sExit').onclick = () => { S.step = 0; stepUI(); };
+const show = what => { // 演示模式下控制显示什么
+  if (!S.step) return what !== 'd1' && what !== 'd2';
+  const s = S.step;
+  return { b1dir: s >= 2, b1: s >= 3, b2: s >= 4, rgrid: s >= 5, rcell: s >= 6, bz: s >= 7, wave: false, d1: s === 2 || s === 3, d2: s === 4, cellR: s >= 6 }[what];
+};
+
+/* ---------------- 正空间 ---------------- */
+function drawR() {
+  const o = begin('cvR'), g = o.g, W = o.w, H = o.h, cx = W / 2, cy = H / 2, sc = S.scR;
+  const P = v => [cx + v[0] * sc, cy - v[1] * sc];
+  const k = S.k, kc = kCoord(k), isG = isLatticeK(), kl = len(k);
+  // 平面波着色
+  if (S.wave && show('wave') && kl > 1e-6) {
+    const step = 4, gw = Math.ceil(W / step), gh = Math.ceil(H / step);
+    if (waveOff.width !== gw || waveOff.height !== gh) { waveOff.width = gw; waveOff.height = gh; }
+    const img = wg.createImageData(gw, gh), d = img.data, c1 = hexRGB(C.kv);
+    for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
+      const rx = ((x + .5) * step - cx) / sc, ry = -((y + .5) * step - cy) / sc, v = Math.cos(k[0] * rx + k[1] * ry), p = (y * gw + x) * 4;
+      d[p] = c1[0]; d[p + 1] = c1[1]; d[p + 2] = c1[2]; d[p + 3] = Math.max(0, v) * 70;
+    }
+    wg.putImageData(img, 0, 0); g.imageSmoothingEnabled = true; g.drawImage(waveOff, 0, 0, gw, gh, 0, 0, W, H);
+    // 波峰线 k·r = 2πn
+    const u = [k[0] / kl, k[1] / kl], sp = TAU / kl, diag = Math.hypot(W, H) / sc, nmax = Math.ceil(diag / sp);
+    g.strokeStyle = C.kv; g.globalAlpha = .55; g.lineWidth = 1;
+    if (sp * sc > 5) for (let n = -nmax; n <= nmax; n++) {
+      const p0 = mul(u, n * sp), q1 = add(p0, mul([-u[1], u[0]], diag)), q2 = add(p0, mul([u[1], -u[0]], diag));
+      const A = P(q1), Bp = P(q2); g.beginPath(); g.moveTo(A[0], A[1]); g.lineTo(Bp[0], Bp[1]); g.stroke();
+    }
+    g.globalAlpha = 1;
+  }
+  // 原子列(分步演示 d₁ d₂)
+  const drawRows = (dirv, other, col) => {
+    const dl = len(dirv), u = [dirv[0] / dl, dirv[1] / dl], nrm = [-u[1], u[0]], dsp = Math.abs(dot(other, nrm));
+    g.strokeStyle = col; g.globalAlpha = .45; g.lineWidth = 1.5; g.setLineDash([6, 5]);
+    const diag = Math.hypot(W, H) / sc;
+    for (let n = -12; n <= 12; n++) { const p0 = mul(nrm, n * dsp * Math.sign(dot(other, nrm) || 1)), a = P(add(p0, mul(u, diag))), b = P(add(p0, mul(u, -diag))); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
+    g.setLineDash([]); g.globalAlpha = 1;
+    // 标出 d
+    const p1 = [0, 0], p2 = mul(nrm, dsp * Math.sign(dot(other, nrm) || 1)), A = P(p1), Bp = P(p2);
+    g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); g.moveTo(A[0], A[1]); g.lineTo(Bp[0], Bp[1]); g.stroke();
+    label(g, col === C.a2 ? 'd₁' : 'd₂', (A[0] + Bp[0]) / 2 + 12, (A[1] + Bp[1]) / 2 - 10, col, 15);
+  };
+  if (show('d1')) drawRows(S.a2, S.a1, C.a2);
+  if (show('d2')) drawRows(S.a1, S.a2, C.a1);
+  // 晶面族(k 为倒格矢时)
+  // (波峰线已画出;这里只在说明里提到)
+  // WS 原胞
+  if (S.ws) { const poly = wsPoly(S.a1, S.a2); g.fillStyle = C.cell; g.strokeStyle = C.accent; g.lineWidth = 1.5; g.beginPath(); poly.forEach((p, i) => { const q = P(p); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }); g.closePath(); g.fill(); g.stroke(); }
+  // 原胞
+  { const q = [P([0, 0]), P(S.a1), P(add(S.a1, S.a2)), P(S.a2)]; g.fillStyle = C.cell; g.strokeStyle = C.accent; g.setLineDash([4, 4]); g.lineWidth = 1.2; g.beginPath(); q.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.closePath(); if (!S.ws) g.fill(); g.stroke(); g.setLineDash([]); }
+  // 原子
+  const lim = Math.ceil(Math.hypot(W, H) / sc / Math.min(len(S.a1), len(S.a2))) + 2;
+  for (let l = -lim; l <= lim; l++) for (let m = -lim; m <= lim; m++) {
+    const r = R(l, m), p = P(r); if (p[0] < -10 || p[0] > W + 10 || p[1] < -10 || p[1] > H + 10) continue;
+    let col = C.atom;
+    if (S.wave && show('wave') && kl > 1e-6) { const ph = ((dot(k, r) % TAU) + TAU) % TAU; col = `hsl(${(ph / TAU * 360 + 320) % 360},75%,${C.canvas.startsWith('#1') ? 62 : 46}%)`; }
+    g.fillStyle = col; g.beginPath(); g.arc(p[0], p[1], 5.2, 0, TAU); g.fill();
+    g.strokeStyle = C.canvas; g.lineWidth = 1.2; g.stroke();
+  }
+  // 基矢
+  const O = P([0, 0]), A1 = P(S.a1), A2 = P(S.a2);
+  arrow(g, O[0], O[1], A1[0], A1[1], C.a1, 3); arrow(g, O[0], O[1], A2[0], A2[1], C.a2, 3);
+  for (const [p, col, t, v] of [[A1, C.a1, 'a₁', S.a1], [A2, C.a2, 'a₂', S.a2]]) {
+    g.strokeStyle = col; g.lineWidth = 2; g.fillStyle = C.canvas; g.beginPath(); g.arc(p[0], p[1], 8, 0, TAU); g.fill(); g.stroke();
+    const l = len(v), off = [v[0] / l * 18, -v[1] / l * 18]; label(g, t, p[0] + off[0] + (-v[1] / l) * 10, p[1] + off[1] - (v[0] / l) * 10, col, 16);
+  }
+  g.fillStyle = C.muted; g.font = `11.5px ${C['f-ui']}`; g.textAlign = 'left'; g.textBaseline = 'bottom';
+  g.fillText(`标尺:`, 10, H - 10); g.strokeStyle = C.ink; g.lineWidth = 1.5; g.beginPath(); g.moveTo(44, H - 15); g.lineTo(44 + sc, H - 15); g.stroke(); g.fillText('1 Å', 50 + sc, H - 10);
+}
+const waveOff = document.createElement('canvas'), wg = waveOff.getContext('2d');
+function hexRGB(s) { if (s.startsWith('#')) { const h = s.length === 4 ? s.slice(1).split('').map(c => c + c).join('') : s.slice(1); return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)); } const p = parseRGBA(s); return p || [200, 50, 100]; }
+
+/* ---------------- 倒空间 ---------------- */
+function drawK() {
+  const o = begin('cvK'), g = o.g, W = o.w, H = o.h, cx = W / 2, cy = H / 2, sc = S.scK;
+  const P = v => [cx + v[0] * sc, cy - v[1] * sc];
+  if (S.bz && show('bz')) { if (bzDirty) buildBZ(); g.imageSmoothingEnabled = false; g.drawImage(bzOff, 0, 0, bzOff.width, bzOff.height, 0, 0, bzOff.width * 3, bzOff.height * 3); g.imageSmoothingEnabled = true;
+    const poly = wsPoly(B.b1, B.b2); g.strokeStyle = C.accent; g.lineWidth = 2; g.beginPath(); poly.forEach((p, i) => { const q = P(p); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }); g.closePath(); g.stroke();
+    // 中垂线(演示第 7 步)
+    if (S.step === 7) { g.strokeStyle = C.accent; g.globalAlpha = .5; g.setLineDash([3, 4]); g.lineWidth = 1; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { if (!i && !j) continue; const gg = G(i, j), m = mul(gg, .5), u = [-gg[1], gg[0]], ul = len(u), e = mul(u, 6 * len(gg) / ul), a = P(add(m, e)), b = P(add(m, mul(e, -1))), z = P([0, 0]), q = P(gg); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.moveTo(z[0], z[1]); g.lineTo(q[0], q[1]); g.stroke(); } g.setLineDash([]); g.globalAlpha = 1; }
+  }
+  // 倒格子原胞
+  if (show('rcell')) { const q = [P([0, 0]), P(B.b1), P(add(B.b1, B.b2)), P(B.b2)]; g.strokeStyle = C.rp; g.setLineDash([4, 4]); g.lineWidth = 1.2; g.beginPath(); q.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.closePath(); g.stroke(); g.setLineDash([]); }
+  // 第 2 步:b₁ 方向线(⊥ a₂)
+  if (S.step === 2 || S.step === 3) { const u = [S.a2[1], -S.a2[0]], ul = len(u), e = mul(u, 3 * len(B.b1) / ul), a = P(e), b = P(mul(e, -1)); g.strokeStyle = C.b1; g.globalAlpha = .6; g.setLineDash([6, 5]); g.lineWidth = 1.5; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
+    const A2 = P(mul(S.a2, len(B.b1) / len(S.a2) * .8)), O = P([0, 0]); g.strokeStyle = C.a2; g.globalAlpha = .5; g.lineWidth = 2; g.beginPath(); g.moveTo(O[0], O[1]); g.lineTo(A2[0], A2[1]); g.stroke(); g.globalAlpha = 1; pill(g, 'a₂ 方向(参考)', A2[0], A2[1] - 14, C.a2); }
+  // 倒格点
+  if (show('rgrid')) {
+    const lim = Math.ceil(Math.hypot(W, H) / sc / Math.min(len(B.b1), len(B.b2))) + 2;
+    for (let i = -lim; i <= lim; i++) for (let j = -lim; j <= lim; j++) {
+      const p = P(G(i, j)); if (p[0] < -10 || p[0] > W + 10 || p[1] < -10 || p[1] > H + 10) continue;
+      const sel = isLatticeK() && S.snapHK[0] === i && S.snapHK[1] === j;
+      g.fillStyle = C.rp; g.beginPath(); g.arc(p[0], p[1], sel ? 7 : 5, 0, TAU); g.fill();
+      if (Math.abs(i) <= 2 && Math.abs(j) <= 2 && sc * Math.min(len(B.b1), len(B.b2)) > 50) { g.fillStyle = C.muted; g.font = `10.5px ${C['f-num']}`; g.textAlign = 'left'; g.textBaseline = 'top'; g.fillText(`(${i},${j})`, p[0] + 6, p[1] + 4); }
+    }
+  } else { const p = P([0, 0]); g.fillStyle = C.rp; g.beginPath(); g.arc(p[0], p[1], 5, 0, TAU); g.fill(); }
+  // b₁ b₂
+  const O = P([0, 0]);
+  const grow = S.step ? Math.min(1, S.stepT / 0.9) : 1;
+  if (show('b1')) { const t = S.step === 3 ? grow : 1, e = P(mul(B.b1, t)); arrow(g, O[0], O[1], e[0], e[1], C.b1, 3); if (t > .95) label(g, 'b₁', e[0] + 14, e[1] - 12, C.b1, 16); }
+  if (show('b2')) { const t = S.step === 4 ? grow : 1, e = P(mul(B.b2, t)); arrow(g, O[0], O[1], e[0], e[1], C.b2, 3); if (t > .95) label(g, 'b₂', e[0] + 14, e[1] - 12, C.b2, 16); }
+  // k
+  if (!S.step) {
+    const e = P(S.k);
+    if (len(S.k) > 1e-6) arrow(g, O[0], O[1], e[0], e[1], C.kv, 2.4);
+    g.fillStyle = C.kv; g.strokeStyle = C.canvas; g.lineWidth = 2; g.beginPath(); g.arc(e[0], e[1], 8, 0, TAU); g.fill(); g.stroke();
+    label(g, isLatticeK() ? `k = G(${S.snapHK[0]},${S.snapHK[1]})` : 'k', e[0], e[1] + 20, C.kv, 14);
+  }
+  g.fillStyle = C.muted; g.font = `11.5px ${C['f-ui']}`; g.textAlign = 'left'; g.textBaseline = 'bottom';
+  g.fillText(`标尺:`, 10, H - 10); g.strokeStyle = C.ink; g.lineWidth = 1.5; g.beginPath(); g.moveTo(44, H - 15); g.lineTo(44 + sc, H - 15); g.stroke(); g.fillText('1 Å⁻¹', 50 + sc, H - 10);
+}
+function isLatticeK() { const c = kCoord(S.k); return Math.abs(c[0] - Math.round(c[0])) < 1e-6 && Math.abs(c[1] - Math.round(c[1])) < 1e-6; }
+
+/* ---------------- 交互 ---------------- */
+function pointer(id, onDown, onMove) {
+  const c = $(id); let drag = null;
+  const loc = e => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  c.addEventListener('pointerdown', e => { drag = onDown(loc(e), e); if (drag) { c.setPointerCapture(e.pointerId); e.preventDefault(); } });
+  c.addEventListener('pointermove', e => { if (drag) onMove(drag, loc(e)); else c.style.cursor = onDown(loc(e), null, true) ? 'grab' : 'default'; });
+  const up = () => { if (drag && drag.end) drag.end(); drag = null; };
+  c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
+}
+pointer('cvR', (p, e, probe) => {
+  const o = cvs.cvR, cx = o.w / 2, cy = o.h / 2, sc = S.scR;
+  for (const key of ['a1', 'a2']) { const v = S[key]; if (Math.hypot(cx + v[0] * sc - p[0], cy - v[1] * sc - p[1]) < 16) return probe ? true : { key, end: () => { fitScales(); bzDirty = true; } }; }
+  return null;
+}, (d, p) => {
+  const o = cvs.cvR, sc = S.scR, v = [Math.round((p[0] - o.w / 2) / sc * 20) / 20, Math.round(-(p[1] - o.h / 2) / sc * 20) / 20];
+  const other = d.key === 'a1' ? S.a2 : S.a1;
+  if (len(v) < 1 || Math.abs(cross(v, other)) < 0.25 * len(v) * len(other)) return; // 防止退化
+  S[d.key] = v; recip(); S.k = isLatticeK0 ? G(...S.snapHK) : S.k; bzDirty = true; sync();
+});
+let isLatticeK0 = true;
+pointer('cvK', (p, e, probe) => {
+  if (S.step) return null;
+  const o = cvs.cvK, cx = o.w / 2, cy = o.h / 2, sc = S.scK, e2 = [cx + S.k[0] * sc, cy - S.k[1] * sc];
+  if (Math.hypot(e2[0] - p[0], e2[1] - p[1]) < 18) return probe ? true : { key: 'k' };
+  // 点倒格点
+  const kp = [(p[0] - cx) / sc, -(p[1] - cy) / sc], c = kCoord(kp), h = [Math.round(c[0]), Math.round(c[1])], gp = G(...h);
+  if (Math.hypot(gp[0] - kp[0], gp[1] - kp[1]) * sc < 14) { if (probe) return true; S.snapHK = h; S.k = gp; isLatticeK0 = true; sync(); return { key: 'k' }; }
+  if (probe) return false;
+  S.k = kp; isLatticeK0 = false; sync(); return { key: 'k' };
+}, (d, p) => {
+  const o = cvs.cvK, sc = S.scK, kp = [(p[0] - o.w / 2) / sc, -(p[1] - o.h / 2) / sc];
+  const c = kCoord(kp), h = [Math.round(c[0]), Math.round(c[1])], gp = G(...h);
+  if (S.snap && Math.hypot(gp[0] - kp[0], gp[1] - kp[1]) * sc < 12) { S.k = gp; S.snapHK = h; isLatticeK0 = true; }
+  else { S.k = kp; isLatticeK0 = false; }
+  sync();
+});
+document.querySelectorAll('#pre [data-p]').forEach(b => b.onclick = () => setLattice(...PRE[b.dataset.p]));
+$('cWave').onchange = e => { S.wave = e.target.checked; };
+$('cPlanes').onchange = e => { S.planes = e.target.checked; sync(); };
+$('cBZ').onchange = e => { S.bz = e.target.checked; };
+$('cWS').onchange = e => { S.ws = e.target.checked; };
+$('cSnap').onchange = e => { S.snap = e.target.checked; };
+$('kG').onclick = () => { S.snapHK = [1, 0]; S.k = G(1, 0); isLatticeK0 = true; sync(); };
+$('kG2').onclick = () => { S.snapHK = [1, 1]; S.k = G(1, 1); isLatticeK0 = true; sync(); };
+$('kHalf').onclick = () => { S.k = mul(B.b1, .5); isLatticeK0 = false; sync(); };
+$('kRand').onclick = () => { S.k = add(mul(B.b1, .63), mul(B.b2, .28)); isLatticeK0 = false; sync(); };
+
+/* ---------------- 读数与说明 ---------------- */
+const f2 = v => v.toFixed(2), f3 = v => v.toFixed(3);
+const ang = (u, v) => Math.acos(Math.max(-1, Math.min(1, dot(u, v) / len(u) / len(v)))) * 180 / Math.PI;
+function sync() {
+  const A = Math.abs(B.area);
+  $('rA').textContent = `|a₁| ${f2(len(S.a1))} · |a₂| ${f2(len(S.a2))} Å`;
+  $('rAs').textContent = `夹角 ${ang(S.a1, S.a2).toFixed(1)}°,原胞面积 ${f2(A)} Å²`;
+  $('rB').textContent = `|b₁| ${f3(len(B.b1))} · |b₂| ${f3(len(B.b2))} Å⁻¹`;
+  $('rBs').textContent = `夹角 ${ang(B.b1, B.b2).toFixed(1)}°,原胞面积 ${f3(TAU * TAU / A)} = (2π)²/${f2(A)}`;
+  const m = [[dot(S.a1, B.b1), dot(S.a1, B.b2)], [dot(S.a2, B.b1), dot(S.a2, B.b2)]].map(r => r.map(v => Math.abs(v) < 1e-9 ? '0' : Math.abs(v - TAU) < 1e-9 ? '2π' : v.toFixed(3)));
+  $('rD').textContent = `a₁·b₁=${m[0][0]} a₁·b₂=${m[0][1]}`; $('rDs').textContent = `a₂·b₁=${m[1][0]} a₂·b₂=${m[1][1]}`;
+  const c = kCoord(S.k), kl = len(S.k), lat = isLatticeK();
+  $('rK').textContent = lat ? `G = ${S.snapHK[0]}b₁ + ${S.snapHK[1]}b₂` : `${f2(c[0])}b₁ + ${f2(c[1])}b₂`;
+  $('rKs').textContent = kl > 1e-9 ? `|k| = ${f3(kl)} Å⁻¹,波长 λ = 2π/|k| = ${f2(TAU / kl)} Å` : 'k = 0:各处相位相同的“常数波”';
+  // 说明
+  let say;
+  if (kl < 1e-9) say = 'k = 0 是倒格子的原点,对应一个处处相同的“波”(没有起伏)。它当然与晶格合拍,也是一个倒格点。拖动 k 试试。';
+  else if (lat) {
+    const [h, k2] = S.snapHK, gg = gcd(Math.abs(h), Math.abs(k2)), d = TAU / kl;
+    say = `<b>所有原子颜色都一样</b>:k 正好是倒格矢 G(${h},${k2}),平面波在每个格点处的相位都是 2π 的整数倍——这个波和晶格“合拍”。<br>左边的波峰线就是一族晶面${gg > 1 ? `(其中每隔 ${gg} 条才穿过原子,实际晶面族是 (${h / gg} ${k2 / gg}),面间距 ${f2(d * gg)} Å)` : `,记作 (${h} ${k2}),面间距 d = 2π/|G| = ${f2(d)} Å`}。G 的方向正好垂直于这些晶面。`;
+  } else {
+    const half = Math.abs(c[0] - .5) < 1e-6 && Math.abs(c[1]) < 1e-6;
+    say = half ? '<b>相邻两列原子正好一个在波峰、一个在波谷</b>(颜色交替)。k = b₁/2 落在第一布里渊区的边界上——这正是波被晶格“布拉格反射”的位置,后面讲能带时,电子在这里会出现能隙。'
+      : '<b>原子颜色各不相同</b>:k 不是倒格矢,平面波在不同格点处的相位不同,这个波和晶格不“合拍”。只有 k 落在紫色倒格点上时,所有原子才会同色。把 k 拖向一个倒格点试试。';
+  }
+  if (lat && !S.planes) say = say.split('<br>')[0];
+  $('say').innerHTML = say;
+  $('eqk').innerHTML = `平面波在格点 R 处的相位:k·R = 2π(${f2(c[0])}·l₁ + ${f2(c[1])}·l₂)${lat ? ' = 2π × 整数 ✓' : ''}`;
+  $('lgBz2').hidden = $('lgBz3').hidden = !S.bz;
+}
+
+/* ---------------- 主循环 ---------------- */
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now; if (S.step) S.stepT += dt;
+  if (cvs.cvR.w) drawR(); if (cvs.cvK.w) drawK();
+  requestAnimationFrame(frame);
+}
+const themeRefresh = () => { readColors(); bzDirty = true; };
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', themeRefresh);
+new MutationObserver(themeRefresh).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+readColors(); recip(); S.k = G(1, 0); stepUI(); sync();
+requestAnimationFrame(frame);
+window.sim = { S, B, G, recip, setLattice, kCoord, isLatticeK, wsPoly, dot, sync };
+})();
+</script>
+
+</body>
+</html>
